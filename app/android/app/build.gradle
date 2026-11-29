@@ -16,8 +16,8 @@ android {
         applicationId "io.dsh.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.0.6"
+        versionCode 8
+        versionName "1.0.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -34,12 +34,26 @@ android {
                 keyPassword keystoreProps['keyPassword']
             }
         }
+        // Fixed test key, committed with the repo. The auto-generated Android debug
+        // keystore gets recreated when its host profile changes, which silently
+        // changes the APK signer; Android then refuses to install the new APK over
+        // the old app ("app not installed") and the update never lands. Pinning one
+        // key keeps every build replaceable by the next.
+        stable {
+            storeFile file('dsh-mobile-test.keystore')
+            storePassword 'dshmobile'
+            keyAlias 'dsh'
+            keyPassword 'dshmobile'
+        }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            signingConfig hasSigning ? signingConfigs.release : signingConfigs.debug
+            signingConfig hasSigning ? signingConfigs.release : signingConfigs.stable
         }
     }
 }
