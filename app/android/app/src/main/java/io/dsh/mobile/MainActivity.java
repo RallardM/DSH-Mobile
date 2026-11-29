@@ -11,6 +11,10 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.widget.Toast;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.view.View;
+import java.lang.reflect.Method;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -41,6 +45,7 @@ public class MainActivity extends BridgeActivity {
         disableWebViewOverscroll();
         installConnectionMonitor();
         keepNavigationsInApp();
+        padBelowStatusBarOnLegacyAndroid();
     }
 
     /**
@@ -69,6 +74,57 @@ public class MainActivity extends BridgeActivity {
             });
         } catch (Exception ignored) {
         }
+    }
+
+    /**
+     * Capacitor's SystemBars plugin only pads the WebView below the status bar
+     * when SDK_INT >= VANILLA_ICE_CREAM (API 35) — see SystemBars.java line 226.
+     * On older Android (and on OPPO/ColorOS, where the page still renders under
+     * the floating clock), the WebView parent gets NO top padding, so the top-left
+     * conversation-list toggle sits under the status bar and the system layer
+     * swallows the tap — the "clock is in the way" symptom.
+     *
+     * This adds the status-bar height as top padding ONLY when:
+     *   - SDK_INT < 35, so we never fight SystemBars' own insets listener (which
+     *     would re-apply its own padding on every layout pass on newer Android), and
+     *   - the parent's top padding is still 0, so we never double-pad if something
+     *     else already handled it.
+     * Dependency-free (getSystemStatusBar, present on every version) and no
+     * manifest/shortcut change, so it cannot repeat the v2 regression.
+     */
+    private void padBelowStatusBarOnLegacyAndroid() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            return;
+        }
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    View parent = (View) getBridge().getWebView().getParent();
+                    if (parent == null || parent.getPaddingTop() > 0) {
+                        return; // already padded by something else
+                    }
+                    int top = 0;
+                    try {
+                        // getSystemStatusBar() is gone from the SDK 36 compile
+                        // surface but still exists at runtime on the older Android
+                        // where this branch runs, so resolve it reflectively.
+                        Object res = getResources();
+                        Method m = res.getClass().getMethod("getSystemStatusBar");
+                        Object sb = m.invoke(res);
+                        if (sb != null) {
+                            Rect b = ((Drawable) sb).getBounds();
+                            top = b.height();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    if (top > 0) {
+                        parent.setPadding(0, top, 0, parent.getPaddingBottom());
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }, 800);
     }
 
     /**
