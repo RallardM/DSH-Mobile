@@ -65,6 +65,7 @@ function normalizeEntry(e) {
     pin: e.pin != null && String(e.pin).trim() !== ''
       ? String(e.pin).trim()
       : undefined,
+    mode: e.mode === 'chrome' ? 'chrome' : 'app',
     createdAt: e.createdAt || now(),
     lastUsedAt: e.lastUsedAt || now(),
   };
@@ -164,6 +165,17 @@ export async function setPairingPin(id, pin) {
     const hit = items.find((e) => e.id === id);
     if (!hit) return null;
     hit.pin = pin != null && String(pin).trim() !== '' ? String(pin).trim() : undefined;
+    await saveAll(items);
+    return hit;
+  });
+}
+
+export async function setPairingMode(id, mode) {
+  return enqueueWrite(async () => {
+    const items = await readItems();
+    const hit = items.find((e) => e.id === id);
+    if (!hit) return null;
+    hit.mode = mode === 'chrome' ? 'chrome' : 'app';
     await saveAll(items);
     return hit;
   });

@@ -1,5 +1,7 @@
 package io.dsh.mobile;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.webkit.CookieManager;
 
 import com.getcapacitor.JSObject;
@@ -332,6 +334,40 @@ public class AuthBridgePlugin extends Plugin {
             return sb.toString();
         } catch (Exception ex) {
             return null;
+        }
+    }
+
+    /**
+     * Open a URL in the system's external browser (Chrome on Android) instead
+     * of the in-app WebView. Backs the per-pairing "App / Chrome" choice in the
+     * pairing list: the shell resolves the dsh-pocket token natively (exactly
+     * as in App mode) and hands the tokenized URL here, so Chrome carries the
+     * session without the user re-entering the PIN. Non-http schemes are not
+     * handled here; the shell only ever calls this with an http/https URL.
+     */
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) {
+            call.reject("missing url");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            final android.app.Activity act = getBridge().getActivity();
+            act.runOnUiThread(() -> {
+                try {
+                    act.startActivity(intent);
+                } catch (Exception inner) {
+                    // No browser handler available; nothing else to do.
+                }
+            });
+            JSObject r = new JSObject();
+            r.put("ok", true);
+            call.resolve(r);
+        } catch (Exception ex) {
+            call.reject("openExternal failed: " + (ex.getMessage() != null ? ex.getMessage() : ex));
         }
     }
 

@@ -52,6 +52,10 @@
         const r = await auth.open({ url });
         return !!(r && r.ok);
       },
+      async openExternal(url) {
+        const r = await auth.openExternal({ url });
+        return !!(r && r.ok);
+      },
       async exit() {
         const r = await auth.exit({});
         return !!(r && r.ok);

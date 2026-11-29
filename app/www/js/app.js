@@ -107,6 +107,21 @@ async function renderList() {
     });
     actions.append(del);
 
+    const modeBtn = document.createElement('button');
+    modeBtn.className = 'pair-mode';
+    modeBtn.type = 'button';
+    modeBtn.textContent = (item.mode === 'chrome') ? 'Chrome' : 'App';
+    modeBtn.title = 'Tap to switch: App / Chrome';
+    modeBtn.setAttribute('aria-label', 'Open in App or Chrome');
+    modeBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const next = (item.mode === 'chrome') ? 'app' : 'chrome';
+      await store.setPairingMode(item.id, next);
+      renderList();
+      toast(next === 'chrome' ? 'Opens in Chrome' : 'Opens in App');
+    });
+    actions.append(modeBtn);
+
     li.append(status, main, actions);
     li.addEventListener('click', () => openRemote(item.id, item.url));
     list.append(li);
@@ -371,8 +386,13 @@ async function openRemote(id, url, opts = {}) {
     const bridge = authBridge();
     if (bridge) {
       try {
-        const ok = await bridge.open(targetUrl);
-        console.log('[dsh-mobile] open remote:', targetUrl, 'ok:', ok);
+        if (entry && entry.mode === 'chrome') {
+          const ok = await bridge.openExternal(targetUrl);
+          console.log('[dsh-mobile] open in Chrome:', targetUrl, 'ok:', ok);
+        } else {
+          const ok = await bridge.open(targetUrl);
+          console.log('[dsh-mobile] open remote:', targetUrl, 'ok:', ok);
+        }
         // Status is now surfaced natively (MainActivity polls the DSH page's
         // turn-status text); the shell no longer posts a duplicate "connected"
         // notification.
