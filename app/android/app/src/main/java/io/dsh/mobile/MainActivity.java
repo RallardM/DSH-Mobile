@@ -8,10 +8,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.widget.Toast;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
@@ -38,6 +40,35 @@ public class MainActivity extends BridgeActivity {
 
         disableWebViewOverscroll();
         installConnectionMonitor();
+        keepNavigationsInApp();
+    }
+
+    /**
+     * Upstream flaw fix: Capacitor's default BridgeWebViewClient hands every
+     * user/JS-initiated navigation to a host outside server.allowNavigation to
+     * the external browser (Bridge.launchIntent -> ACTION_VIEW). Paired remote
+     * hosts are dynamic and never in that static list, so the first in-page
+     * navigation/redirect on the remote DSH harness page escapes to Chrome.
+     * Keep all http/https navigations inside this WebView. Security is
+     * unchanged: the plugin bridge stays origin-gated to the local shell
+     * (addWebMessageListener + allowedOriginRules), so remote pages still
+     * cannot reach SecureStore/AuthBridge/QrScanner. Non-http schemes
+     * (tel:, mailto:, intent:...) keep Capacitor's original external handling.
+     */
+    private void keepNavigationsInApp() {
+        try {
+            getBridge().getWebView().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    String scheme = request.getUrl().getScheme();
+                    if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                        return false; // load in-app
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
+                }
+            });
+        } catch (Exception ignored) {
+        }
     }
 
     /**
