@@ -387,8 +387,18 @@ async function openRemote(id, url, opts = {}) {
     if (bridge) {
       try {
         if (entry && entry.mode === 'chrome') {
-          const ok = await bridge.openExternal(targetUrl);
-          console.log('[dsh-mobile] open in Chrome:', targetUrl, 'ok:', ok);
+          // Chrome gets a link carrying the raw PIN, not the session cookie value.
+          // dsh-pocket >= 2.x accepts ?token=<PIN> on a GET and seeds the same
+          // persistent HttpOnly cookie the login form sets, so the browser keeps a
+          // working session for its own API/WS calls. The derived cookie value
+          // (sha256(PIN:sessionKey)) is NOT accepted in a URL, so sending the
+          // login token here would land on the login page instead.
+          const chromeUrl = pin
+            ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(pin)
+            : url;
+          const ok = await bridge.openExternal(chromeUrl);
+          // Never log the URL: it carries the PIN.
+          console.log('[dsh-mobile] open in Chrome:', url, 'ok:', ok);
         } else {
           const ok = await bridge.open(targetUrl);
           console.log('[dsh-mobile] open remote:', targetUrl, 'ok:', ok);
