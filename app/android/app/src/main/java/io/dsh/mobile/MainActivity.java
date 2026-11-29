@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -41,6 +42,43 @@ public class MainActivity extends BridgeActivity {
         disableWebViewOverscroll();
         installConnectionMonitor();
         keepNavigationsInApp();
+        padWebViewBelowStatusBar();
+    }
+
+    /**
+     * Why the conversation list was unreachable: this shell pads itself with
+     * env(safe-area-inset-top), but a remote DSH page loaded full-page into the
+     * same WebView has no such padding, so its top-left list toggle sits under the
+     * status bar clock and the system layer swallows the tap. Capacitor insets the
+     * WebView only on Android 15+ (SystemBars gates on VANILLA_ICE_CREAM), so pad
+     * the WebView's parent here, which moves the shell and the remote page alike.
+     *
+     * setPadding is absolute rather than additive and this applies only while the
+     * parent has no top padding, so it cannot double-pad and needs no Android
+     * version check: where Capacitor already insets, the padding is non-zero and
+     * this is a no-op.
+     */
+    private void padWebViewBelowStatusBar() {
+        // Applied twice: once for the first layout pass and once after the WebView
+        // settles, because the parent is not measured until the shell is attached.
+        mainHandler.post(this::padWebViewNow);
+        mainHandler.postDelayed(this::padWebViewNow, 600);
+    }
+
+    private void padWebViewNow() {
+        try {
+            View parent = (View) getBridge().getWebView().getParent();
+            if (parent == null || parent.getPaddingTop() > 0) {
+                return;
+            }
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            int top = id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+            if (top > 0) {
+                parent.setPadding(0, top, 0, parent.getPaddingBottom());
+            }
+        } catch (Exception ignored) {
+            // A missing status bar dimen or a detached view leaves the layout as-is.
+        }
     }
 
     /**
