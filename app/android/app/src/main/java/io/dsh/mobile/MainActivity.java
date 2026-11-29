@@ -3,6 +3,7 @@ package io.dsh.mobile;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -53,10 +54,9 @@ public class MainActivity extends BridgeActivity {
      * WebView only on Android 15+ (SystemBars gates on VANILLA_ICE_CREAM), so pad
      * the WebView's parent here, which moves the shell and the remote page alike.
      *
-     * setPadding is absolute rather than additive and this applies only while the
-     * parent has no top padding, so it cannot double-pad and needs no Android
-     * version check: where Capacitor already insets, the padding is non-zero and
-     * this is a no-op.
+     * The padding added is exactly the measured overlap, so it cannot double-pad and
+     * needs no Android version check: where the system already insets the WebView,
+     * the measured overlap is zero and this does nothing.
      */
     private void padWebViewBelowStatusBar() {
         // Applied twice: once for the first layout pass and once after the WebView
@@ -68,16 +68,24 @@ public class MainActivity extends BridgeActivity {
     private void padWebViewNow() {
         try {
             View parent = (View) getBridge().getWebView().getParent();
-            if (parent == null || parent.getPaddingTop() > 0) {
+            if (parent == null) {
                 return;
             }
-            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-            int top = id > 0 ? getResources().getDimensionPixelSize(id) : 0;
-            if (top > 0) {
-                parent.setPadding(0, top, 0, parent.getPaddingBottom());
+            // Measure the overlap instead of assuming a status-bar height: the
+            // window's visible frame always stops below the status bar, so any gap
+            // between that frame and the view's own top edge is content the system
+            // bar is covering. Zero gap means nothing to fix, which also makes this
+            // idempotent and safe on Android versions that already inset correctly.
+            int[] loc = new int[2];
+            parent.getLocationOnScreen(loc);
+            Rect visible = new Rect();
+            parent.getWindowVisibleDisplayFrame(visible);
+            int covered = visible.top - loc[1] - parent.getPaddingTop();
+            if (covered > 0) {
+                parent.setPadding(0, parent.getPaddingTop() + covered, 0, parent.getPaddingBottom());
             }
         } catch (Exception ignored) {
-            // A missing status bar dimen or a detached view leaves the layout as-is.
+            // A detached view leaves the layout as-is rather than crashing the app.
         }
     }
 
